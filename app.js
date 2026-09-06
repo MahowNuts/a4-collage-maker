@@ -66,7 +66,12 @@ for (let index = 0; index < photoCount; index += 1) {
   });
   upload.addEventListener('click', () => selectPhoto(index));
   removeButton.addEventListener('click', () => resetPhoto(index));
-  caption.addEventListener('input', () => { previewCaption.textContent = caption.value || '説明文を入力'; });
+  const captionCount = editorCard.querySelector('.caption-count');
+  caption.addEventListener('input', () => {
+    previewCaption.textContent = caption.value.replace(/\s*\n\s*/g, ' ') || '説明文を入力';
+    captionCount.textContent = `${caption.value.length} / 100文字`;
+    fitCaptions();
+  });
   previewFrame.addEventListener('pointerdown', (event) => beginPreviewDrag(event, index, previewFrame));
   previewFrame.addEventListener('pointermove', (event) => movePreviewDrag(event, previewFrame));
   previewFrame.addEventListener('pointerup', (event) => endPreviewDrag(event, previewFrame));
@@ -75,6 +80,17 @@ for (let index = 0; index < photoCount; index += 1) {
   collageGrid.append(previewCard);
 }
 
+function fitCaptions() {
+  Array.from(collageGrid.children).slice(0, activePhotoCount).forEach((item) => {
+    const caption = item.querySelector('.collage-caption');
+    caption.style.removeProperty('font-size');
+    let size = Number.parseFloat(getComputedStyle(caption).fontSize);
+    while (caption.clientHeight > 0 && (caption.scrollHeight > caption.clientHeight || caption.scrollWidth > caption.clientWidth) && size > 1) {
+      size -= 0.25;
+      caption.style.fontSize = `${size}px`;
+    }
+  });
+}
 function getPreviewImage(index) { return collageGrid.children[index].querySelector('.collage-image'); }
 function resetPhoto(index) {
   const photo = photos[index];
@@ -116,6 +132,7 @@ function selectPhoto(index) {
 function applyPaperClasses() {
   const selectedSize = document.querySelector('input[name="font-size"]:checked').value;
   paper.className = `a4-paper size-${selectedSize} ${templateConfig[activeTemplate].paperClass}`;
+  fitCaptions();
 }
 function setTemplate(template) {
   activeTemplate = template;
@@ -291,6 +308,7 @@ async function saveAsJpg() {
 
   try {
     await document.fonts?.ready;
+    fitCaptions();
     await Promise.all(photos.slice(0, activePhotoCount).map((photo) => {
       if (!photo.src) return Promise.resolve();
       const image = new Image();
@@ -371,3 +389,7 @@ async function saveAsJpg() {
 
 saveJpgButton.addEventListener('click', saveAsJpg);
 setTemplate(activeTemplate);
+new ResizeObserver(fitCaptions).observe(paper);
+window.addEventListener('beforeprint', fitCaptions);
+window.addEventListener('afterprint', fitCaptions);
+document.fonts?.ready.then(fitCaptions);
