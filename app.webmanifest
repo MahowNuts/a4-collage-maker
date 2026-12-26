@@ -1,15 +1,1 @@
-{
-  "name": "A4コラージュメーカー",
-  "short_name": "A4コラージュメーカー",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#f6f3ed",
-  "theme_color": "#f6f3ed",
-  "icons": [
-    {
-      "src": "app-icon.png.png",
-      "sizes": "1254x1254",
-      "type": "image/png"
-    }
-  ]
-}
+{"name": "A4コラージュメーカー", "short_name": "A4コラージュメーカー", "start_url": "./", "display": "standalone", "background_color": "#f4f5f7", "theme_color": "#f4f5f7", "icons": [{"src": "app-icon.png.png", "sizes": "1254x1254", "type": "image/png"}]}

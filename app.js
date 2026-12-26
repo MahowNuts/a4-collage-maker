@@ -1,395 +1,61 @@
-const photoCount = 6;
-const photos = Array.from({ length: photoCount }, () => ({ src: '', x: 50, y: 50, scale: 100, aspectRatio: null }));
-let selectedIndex = 0;
-let activePhotoCount = 6;
-let activeTemplate = '6';
-let previewDrag = null;
-const templateConfig = {
-  '6': { photoCount: 6, paperClass: 'template-6' },
-  '4': { photoCount: 4, paperClass: 'template-4' },
-  'portrait-4': { photoCount: 4, paperClass: 'template-portrait-4' },
-  '2': { photoCount: 2, paperClass: 'template-2' },
-  'portrait-2': { photoCount: 2, paperClass: 'template-portrait-2' },
-};
-
-const editorGrid = document.querySelector('#photo-editor-grid');
-const collageGrid = document.querySelector('#collage-grid');
-const editorTemplate = document.querySelector('#editor-card-template');
-const previewTemplate = document.querySelector('#preview-card-template');
-const titleInput = document.querySelector('#title-input');
-const previewTitle = document.querySelector('#preview-title');
-const paper = document.querySelector('#a4-paper');
-const statusMessage = document.querySelector('#status-message');
-const saveJpgButton = document.querySelector('#save-jpg');
-
-for (let index = 0; index < photoCount; index += 1) {
-  const editorCard = editorTemplate.content.cloneNode(true);
-  const previewCard = previewTemplate.content.cloneNode(true);
-  const upload = editorCard.querySelector('.photo-upload');
-  const input = editorCard.querySelector('.photo-input');
-  const removeButton = editorCard.querySelector('.photo-remove-button');
-  const caption = editorCard.querySelector('.caption-input');
-  const previewImage = previewCard.querySelector('.collage-image');
-  const previewCaption = previewCard.querySelector('.collage-caption');
-  const previewFrame = previewCard.querySelector('.image-frame');
-
-  upload.setAttribute('aria-label', `写真 ${index + 1} を選ぶ`);
-  input.addEventListener('change', (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.addEventListener('load', () => {
-      photos[index].src = reader.result;
-      photos[index].x = 50;
-      photos[index].y = 50;
-      photos[index].scale = 100;
-      const sourceImage = new Image();
-      sourceImage.addEventListener('load', () => {
-        photos[index].aspectRatio = sourceImage.naturalWidth / sourceImage.naturalHeight;
-        applyPhotoPosition(index);
-      });
-      sourceImage.src = reader.result;
-      const thumb = document.createElement('img');
-      thumb.className = 'editor-thumbnail';
-      thumb.alt = '';
-      thumb.src = reader.result;
-      upload.replaceChildren(input, thumb);
-      upload.classList.add('has-image');
-      removeButton.hidden = false;
-      removeButton.disabled = false;
-      previewImage.src = reader.result;
-      previewImage.classList.add('visible');
-      previewImage.closest('.collage-item').classList.add('has-image');
-      selectPhoto(index);
-    });
-    reader.readAsDataURL(file);
-  });
-  upload.addEventListener('click', () => selectPhoto(index));
-  removeButton.addEventListener('click', () => resetPhoto(index));
-  const captionCount = editorCard.querySelector('.caption-count');
-  caption.addEventListener('input', () => {
-    previewCaption.textContent = caption.value.replace(/\s*\n\s*/g, ' ') || '説明文を入力';
-    captionCount.textContent = `${caption.value.length} / 100文字`;
-    fitCaptions();
-  });
-  previewFrame.addEventListener('pointerdown', (event) => beginPreviewDrag(event, index, previewFrame));
-  previewFrame.addEventListener('pointermove', (event) => movePreviewDrag(event, previewFrame));
-  previewFrame.addEventListener('pointerup', (event) => endPreviewDrag(event, previewFrame));
-  previewFrame.addEventListener('pointercancel', (event) => endPreviewDrag(event, previewFrame));
-  editorGrid.append(editorCard);
-  collageGrid.append(previewCard);
-}
-
-function fitCaptions() {
-  Array.from(collageGrid.children).slice(0, activePhotoCount).forEach((item) => {
-    const caption = item.querySelector('.collage-caption');
-    caption.style.removeProperty('font-size');
-    let size = Number.parseFloat(getComputedStyle(caption).fontSize);
-    while (caption.clientHeight > 0 && (caption.scrollHeight > caption.clientHeight || caption.scrollWidth > caption.clientWidth) && size > 1) {
-      size -= 0.25;
-      caption.style.fontSize = `${size}px`;
-    }
-  });
-}
-function getPreviewImage(index) { return collageGrid.children[index].querySelector('.collage-image'); }
-function resetPhoto(index) {
-  const photo = photos[index];
-  const editorCard = editorGrid.children[index];
-  const upload = editorCard.querySelector('.photo-upload');
-  const input = editorCard.querySelector('.photo-input');
-  const removeButton = editorCard.querySelector('.photo-remove-button');
-  const previewImage = getPreviewImage(index);
-  photo.src = '';
-  photo.x = 50;
-  photo.y = 50;
-  photo.scale = 100;
-  photo.aspectRatio = null;
-  input.value = '';
-  const uploadIcon = document.createElement('span');
-  uploadIcon.className = 'upload-icon';
-  uploadIcon.setAttribute('aria-hidden', 'true');
-  uploadIcon.textContent = '＋';
-  const uploadLabel = document.createElement('span');
-  uploadLabel.className = 'upload-label';
-  uploadLabel.textContent = '写真を選ぶ';
-  upload.replaceChildren(input, uploadIcon, uploadLabel);
-  upload.classList.remove('has-image');
-  removeButton.hidden = true;
-  removeButton.disabled = true;
-  previewImage.removeAttribute('src');
-  previewImage.classList.remove('visible');
-  previewImage.closest('.collage-item').classList.remove('has-image');
-  previewImage.removeAttribute('style');
-  selectPhoto(index);
-}
-function selectPhoto(index) {
-  if (index >= activePhotoCount) return;
-  selectedIndex = index;
-  document.querySelectorAll('.photo-upload').forEach((el, i) => el.classList.toggle('is-selected', i === index));
-  Array.from(collageGrid.children).forEach((el, i) => el.classList.toggle('is-selected', i === index));
-  applyPhotoPosition(index);
-}
-function applyPaperClasses() {
-  const selectedSize = document.querySelector('input[name="font-size"]:checked').value;
-  paper.className = `a4-paper size-${selectedSize} ${templateConfig[activeTemplate].paperClass}`;
-  fitCaptions();
-}
-function setTemplate(template) {
-  activeTemplate = template;
-  activePhotoCount = templateConfig[activeTemplate].photoCount;
-  document.body.dataset.template = activeTemplate;
-  Array.from(editorGrid.children).forEach((card, index) => card.classList.toggle('is-template-hidden', index >= activePhotoCount));
-  Array.from(collageGrid.children).forEach((card, index) => card.classList.toggle('is-template-hidden', index >= activePhotoCount));
-  applyPaperClasses();
-  for (let index = 0; index < activePhotoCount; index += 1) applyPhotoPosition(index);
-  selectPhoto(selectedIndex < activePhotoCount ? selectedIndex : 0);
-}
-function applyPhotoPosition(index) {
-  const photo = photos[index];
-  applyImageLayout(getPreviewImage(index), photo);
-  const thumbnail = editorGrid.children[index].querySelector('.editor-thumbnail');
-  if (thumbnail) applyImageLayout(thumbnail, photo);
-}
-function getImageDimensions(image, photo) {
-  const frame = image.parentElement;
-  const frameRatio = frame.clientWidth / frame.clientHeight;
-  const coverWidth = photo.aspectRatio > frameRatio ? (photo.aspectRatio / frameRatio) * 100 : 100;
-  const coverHeight = photo.aspectRatio > frameRatio ? 100 : (frameRatio / photo.aspectRatio) * 100;
-  return {
-    width: coverWidth * (photo.scale / 100),
-    height: coverHeight * (photo.scale / 100),
-  };
-}
-function applyImageLayout(image, photo) {
-  if (!photo.aspectRatio) return;
-  const { width, height } = getImageDimensions(image, photo);
-  image.style.width = `${width}%`;
-  image.style.height = `${height}%`;
-  image.style.left = `${(100 - width) * (photo.x / 100)}%`;
-  image.style.top = `${(100 - height) * (photo.y / 100)}%`;
-}
-function clampPosition(value) { return Math.max(0, Math.min(100, Math.round(value))); }
-function clampScale(value) { return Math.max(50, Math.min(150, Math.round(value))); }
-function getPinchDistance(pointers) {
-  const [first, second] = Array.from(pointers.values());
-  return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
-}
-function setMoveBaseline() {
-  const [pointerId, pointer] = previewDrag.pointers.entries().next().value;
-  previewDrag.mode = 'move';
-  previewDrag.startPointerId = pointerId;
-  previewDrag.startClientX = pointer.clientX;
-  previewDrag.startClientY = pointer.clientY;
-  previewDrag.startX = photos[previewDrag.index].x;
-  previewDrag.startY = photos[previewDrag.index].y;
-}
-function activatePinch() {
-  previewDrag.mode = 'pinch';
-  previewDrag.startPinchDistance = getPinchDistance(previewDrag.pointers);
-  previewDrag.startScale = photos[previewDrag.index].scale;
-}
-function beginPreviewDrag(event, index, frame) {
-  selectPhoto(index);
-  if (!photos[index].src || !photos[index].aspectRatio || (event.pointerType === 'mouse' && event.button !== 0)) return;
-  if (!previewDrag || previewDrag.index !== index) {
-    previewDrag = { index, pointers: new Map(), mode: 'move' };
-    frame.closest('.collage-item').classList.add('is-dragging');
-  }
-  previewDrag.pointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
-  frame.setPointerCapture?.(event.pointerId);
-  if (previewDrag.pointers.size === 1) setMoveBaseline();
-  if (previewDrag.pointers.size === 2) activatePinch();
-  event.preventDefault();
-}
-function movePreviewDrag(event, frame) {
-  if (!previewDrag || !previewDrag.pointers.has(event.pointerId)) return;
-  previewDrag.pointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
-  const photo = photos[previewDrag.index];
-  if (previewDrag.mode === 'pinch' && previewDrag.pointers.size >= 2) {
-    const scaleFactor = getPinchDistance(previewDrag.pointers) / previewDrag.startPinchDistance;
-    photo.scale = clampScale(previewDrag.startScale * scaleFactor);
-    applyPhotoPosition(previewDrag.index);
-    event.preventDefault();
-    return;
-  }
-  const image = getPreviewImage(previewDrag.index);
-  const { width, height } = getImageDimensions(image, photo);
-  const frameRect = frame.getBoundingClientRect();
-  const moveX = event.clientX - previewDrag.startClientX;
-  const moveY = event.clientY - previewDrag.startClientY;
-  const horizontalRoom = 100 - width;
-  const verticalRoom = 100 - height;
-  if (horizontalRoom !== 0) photo.x = clampPosition(previewDrag.startX + ((moveX / frameRect.width) * 10000) / horizontalRoom);
-  if (verticalRoom !== 0) photo.y = clampPosition(previewDrag.startY + ((moveY / frameRect.height) * 10000) / verticalRoom);
-  applyPhotoPosition(previewDrag.index);
-  event.preventDefault();
-}
-function endPreviewDrag(event, frame) {
-  if (!previewDrag || !previewDrag.pointers.has(event.pointerId)) return;
-  previewDrag.pointers.delete(event.pointerId);
-  if (frame.hasPointerCapture?.(event.pointerId)) frame.releasePointerCapture(event.pointerId);
-  if (previewDrag.pointers.size === 1) setMoveBaseline();
-  if (previewDrag.pointers.size === 0) {
-    frame.closest('.collage-item').classList.remove('is-dragging');
-    previewDrag = null;
-  }
-  event.preventDefault();
-}
-titleInput.addEventListener('input', () => { previewTitle.textContent = titleInput.value || 'タイトルを入力してください'; });
-document.querySelectorAll('input[name="font-size"]').forEach((input) => input.addEventListener('change', () => {
-  applyPaperClasses();
-}));
-document.querySelectorAll('input[name="template"]').forEach((input) => {
-  const applySelectedTemplate = () => {
-    if (input.checked) setTemplate(input.value);
-  };
-  input.addEventListener('click', applySelectedTemplate);
-  input.addEventListener('input', applySelectedTemplate);
-  input.addEventListener('change', applySelectedTemplate);
-});
-document.querySelector('#auto-arrange').addEventListener('click', () => {
-  photos.slice(0, activePhotoCount).forEach((photo, index) => {
-    photo.x = 50; photo.y = 50;
-    applyPhotoPosition(index);
-  });
-  selectPhoto(selectedIndex);
-  statusMessage.textContent = '写真を中央に自動配置しました。必要ならプレビュー上で調整できます。';
-  window.setTimeout(() => { statusMessage.textContent = ''; }, 3500);
-});
-
-function getCanvasFont(style, scale) {
-  const fontSize = Number.parseFloat(style.fontSize) * scale;
-  return `${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
-}
-
-function drawWrappedText(context, text, element, paperRect, scale, align = 'left') {
-  const rect = element.getBoundingClientRect();
-  const style = getComputedStyle(element);
-  const x = (rect.left - paperRect.left) * scale;
-  const y = (rect.top - paperRect.top) * scale;
-  const width = rect.width * scale;
-  const height = rect.height * scale;
-  const lineHeight = Number.parseFloat(style.lineHeight) * scale;
-  const characters = Array.from(text);
-  const lines = [];
-  let line = '';
-
-  context.font = getCanvasFont(style, scale);
-
-  characters.forEach((character) => {
-    const candidate = line + character;
-    if (line && context.measureText(candidate).width > width) {
-      lines.push(line);
-      line = character;
-    } else {
-      line = candidate;
-    }
-  });
-  if (line) lines.push(line);
-
-  context.save();
-  context.beginPath();
-  context.rect(x, y, width, height);
-  context.clip();
-  context.fillStyle = style.color;
-  context.font = getCanvasFont(style, scale);
-  context.textAlign = align;
-  context.textBaseline = 'top';
-  const textX = align === 'center' ? x + width / 2 : x;
-  lines.forEach((currentLine, index) => {
-    context.fillText(currentLine, textX, y + index * lineHeight);
-  });
-  context.restore();
-}
-
-async function saveAsJpg() {
-  saveJpgButton.disabled = true;
-  statusMessage.textContent = '高解像度JPGを作成しています…';
-
-  try {
-    await document.fonts?.ready;
-    fitCaptions();
-    await Promise.all(photos.slice(0, activePhotoCount).map((photo) => {
-      if (!photo.src) return Promise.resolve();
-      const image = new Image();
-      image.src = photo.src;
-      return image.decode?.().catch(() => undefined) || Promise.resolve();
-    }));
-
-    const outputWidth = 2480;
-    const outputHeight = 3508;
-    const canvas = document.createElement('canvas');
-    canvas.width = outputWidth;
-    canvas.height = outputHeight;
-    const context = canvas.getContext('2d');
-    const paperRect = paper.getBoundingClientRect();
-    const scale = outputWidth / paperRect.width;
-    const paperStyle = getComputedStyle(paper);
-
-    context.fillStyle = paperStyle.backgroundColor;
-    context.fillRect(0, 0, outputWidth, outputHeight);
-
-    drawWrappedText(context, previewTitle.textContent, previewTitle, paperRect, scale, 'center');
-
-    Array.from(collageGrid.children).slice(0, activePhotoCount).forEach((item) => {
-      const frame = item.querySelector('.image-frame');
-      const image = item.querySelector('.collage-image');
-      const caption = item.querySelector('.collage-caption');
-      const frameRect = frame.getBoundingClientRect();
-      const frameStyle = getComputedStyle(frame);
-      const frameX = (frameRect.left - paperRect.left) * scale;
-      const frameY = (frameRect.top - paperRect.top) * scale;
-      const frameWidth = frameRect.width * scale;
-      const frameHeight = frameRect.height * scale;
-
-      context.fillStyle = frameStyle.backgroundColor;
-      context.fillRect(frameX, frameY, frameWidth, frameHeight);
-
-      if (image.classList.contains('visible') && image.complete && image.naturalWidth) {
-        const imageRect = image.getBoundingClientRect();
-        context.save();
-        context.beginPath();
-        context.rect(frameX, frameY, frameWidth, frameHeight);
-        context.clip();
-        context.drawImage(
-          image,
-          (imageRect.left - paperRect.left) * scale,
-          (imageRect.top - paperRect.top) * scale,
-          imageRect.width * scale,
-          imageRect.height * scale,
-        );
-        context.restore();
-      }
-
-      drawWrappedText(context, caption.textContent, caption, paperRect, scale);
-    });
-
-    const blob = await new Promise((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error('JPEGの作成に失敗しました。')), 'image/jpeg', 0.95);
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const date = new Date();
-    const stamp = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('');
-    link.href = url;
-    link.download = `a4-collage-${stamp}.jpg`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-    statusMessage.textContent = 'A4のJPGを保存しました。';
-  } catch (error) {
-    console.error(error);
-    statusMessage.textContent = 'JPGを保存できませんでした。もう一度お試しください。';
-  } finally {
-    saveJpgButton.disabled = false;
-    window.setTimeout(() => { statusMessage.textContent = ''; }, 5000);
-  }
-}
-
-saveJpgButton.addEventListener('click', saveAsJpg);
-setTemplate(activeTemplate);
-new ResizeObserver(fitCaptions).observe(paper);
-window.addEventListener('beforeprint', fitCaptions);
-window.addEventListener('afterprint', fitCaptions);
-document.fonts?.ready.then(fitCaptions);
+'use strict';
+const $=id=>document.getElementById(id), W=210,H=297;
+const templates=[{id:'6',name:'6枚・横長',n:6,c:2,r:3,a:1.75},{id:'4',name:'4枚・横長',n:4,c:2,r:2,a:1.25},{id:'portrait-4',name:'4枚・縦長',n:4,c:2,r:2,a:.95},{id:'2',name:'2枚・横長',n:2,c:1,r:2,a:2},{id:'portrait-2',name:'2枚・縦長',n:2,c:2,r:1,a:.55}];
+const blank=()=>({src:'',caption:'',captionSize:null,scale:100,x:0,y:0,angle:0,fit:'cover'});
+let state={template:'6',title:'',titleSize:23,captionSize:11.5,margin:10,gap:5,bg:'transparent',photos:Array.from({length:6},blank)}, past=[], future=[], activeTab='layout',selected=0,viewZoom=100,swapFrom=-1, textIndex=-1, fileIndex=0, editBefore=null, editChanged=false;
+let captionTarget=-1;
+const images=new Map(), snapshot=()=>JSON.stringify(state), config=()=>templates.find(t=>t.id===state.template), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+function record(before){if(before===snapshot())return;past.push(before);if(past.length>40)past.shift();future=[];syncHistory()}
+function change(fn){const before=snapshot();fn();record(before);render()}
+function undo(){if(!past.length)return;future.push(snapshot());state=JSON.parse(past.pop());swapFrom=-1;render()}
+function redo(){if(!future.length)return;past.push(snapshot());state=JSON.parse(future.pop());swapFrom=-1;render()}
+function syncHistory(){$('undo').disabled=!past.length;$('redo').disabled=!future.length}
+function notify(s){$('status').textContent=s}
+function geometry(){let t=config(),m=state.margin,g=state.gap; const titleH=Math.max(12,state.titleSize*.3528*2.5),top=m+titleH+Math.max(2,g/2);let w=(W-2*m-(t.c-1)*g)/t.c, row=(H-m-top-(t.r-1)*g)/t.r,captionH=Math.min(row*.32,Math.max(9,state.captionSize*.3528*3.7));let imgH=Math.max(1,Math.min(w/t.a,row-captionH-2)),imgW=Math.min(w,imgH*t.a); const cells=Array.from({length:t.n},(_,i)=>{let x=m+(i%t.c)*(w+g),y=top+Math.floor(i/t.c)*(row+g);return {frame:{x:x+(w-imgW)/2,y,w:imgW,h:imgH},caption:{x,y:y+imgH+1.5,w,h:Math.max(1,row-imgH-1.5)}}});return {title:{x:m,y:m,w:W-2*m,h:titleH},cells}}
+function wrap(ctx,text,w){let lines=[];for(let p of text.split('\n')){let line='';for(let ch of p){if(line&&ctx.measureText(line+ch).width>w){lines.push(line);line=''}line+=ch}lines.push(line)}return lines}
+const fontFamily='system-ui, "Noto Sans JP", sans-serif';
+function drawText(ctx,text,b,pt,bold=false){if(!text)return;let size=pt*.352778,lines,lh;do{ctx.font=(bold?'700 ':'400 ')+size+'px '+fontFamily;lines=wrap(ctx,text,b.w);lh=size*1.3;if(lines.length*lh<=b.h||size<=1.1)break;size-=.15}while(true);ctx.save();ctx.beginPath();ctx.rect(b.x,b.y,b.w,b.h);ctx.clip();ctx.fillStyle='#253244';ctx.textBaseline='top';ctx.textAlign=bold?'center':'left';lines.forEach((s,i)=>ctx.fillText(s,bold?b.x+b.w/2:b.x,b.y+i*lh));ctx.restore()}
+function drawImage(ctx,photo,b){const im=images.get(photo.src);if(!im||!im.complete||!im.naturalWidth)return;let a=photo.angle*Math.PI/180,rot=Math.abs(photo.angle%180)===90,iw=im.naturalWidth,ih=im.naturalHeight,rw=rot?ih:iw,rh=rot?iw:ih;let scale=(photo.fit==='cover'?Math.max(b.w/rw,b.h/rh):Math.min(b.w/rw,b.h/rh))*photo.scale/100;const roomX=Math.abs(rw*scale-b.w)/2,roomY=Math.abs(rh*scale-b.h)/2;ctx.save();ctx.beginPath();ctx.rect(b.x,b.y,b.w,b.h);ctx.clip();ctx.translate(b.x+b.w/2+photo.x/100*roomX,b.y+b.h/2+photo.y/100*roomY);ctx.rotate(a);ctx.drawImage(im,-iw*scale/2,-ih*scale/2,iw*scale,ih*scale);ctx.restore()}
+function draw(canvas,white=false){let ctx=canvas.getContext('2d'),g=geometry();ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.clearRect(0,0,W,H);if(white||state.bg==='white'){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)}drawText(ctx,state.title,g.title,state.titleSize,true);g.cells.forEach((cell,i)=>{drawImage(ctx,state.photos[i],cell.frame);drawText(ctx,state.photos[i].caption,cell.caption,state.photos[i].captionSize??state.captionSize)});}
+function bounds(el,b){Object.assign(el.style,{left:b.x/W*100+'%',top:b.y/H*100+'%',width:b.w/W*100+'%',height:b.h/H*100+'%'})}
+function spot(b,label,empty,fn,kind){let el=document.createElement('button');el.className='spot '+(empty?'empty ':'')+(kind==='text'?'textspot':'');el.setAttribute('aria-label',label);bounds(el,b);if(empty){const s=document.createElement('span');s.textContent=label;if(kind==='image'){const plus=document.createElement('span');plus.className='plus';plus.textContent='＋';s.prepend(plus)}el.append(s)}el.onclick=fn;return el}
+let gesture=null,suppressClick=false;
+function attachDrag(el,i){el.style.touchAction=state.photos[i].src?'none':'pan-y';el.addEventListener('pointerdown',e=>{if(e.button!==0||!state.photos[i].src||swapFrom>=0)return;gesture={i,id:e.pointerId,x:e.clientX,y:e.clientY,el,active:false,target:-1};if(e.pointerType!=='mouse')gesture.timer=setTimeout(()=>{if(gesture?.el===el){gesture.active=true;el.classList.add('dragging');el.setPointerCapture(e.pointerId);notify('交換先の画像枠へ移動してね')}},420);else el.setPointerCapture(e.pointerId)});el.addEventListener('pointermove',e=>{let p=gesture;if(!p||p.id!==e.pointerId)return;let d=Math.hypot(e.clientX-p.x,e.clientY-p.y);if(!p.active&&d>8){clearTimeout(p.timer);if(e.pointerType==='mouse'){p.active=true;el.classList.add('dragging')}else{gesture=null;return}}if(p.active){e.preventDefault();let target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-index]');p.target=target?Number(target.dataset.index):-1;document.querySelectorAll('.target').forEach(a=>a.classList.remove('target'));if(p.target>=0&&p.target!==i)target.classList.add('target')}});function end(e){let p=gesture;if(!p||p.id!==e.pointerId)return;clearTimeout(p.timer);gesture=null;el.classList.remove('dragging');document.querySelectorAll('.target').forEach(a=>a.classList.remove('target'));if(p.active){suppressClick=true;setTimeout(()=>suppressClick=false,300);if(e.type==='pointerup'&&p.target>=0&&p.target!==i)exchange(i,p.target);else notify('画像枠をタップして編集')}}el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.oncontextmenu=e=>e.preventDefault()}
+function exchange(a,b){swapFrom=-1;change(()=>{[state.photos[a],state.photos[b]]=[state.photos[b],state.photos[a]]});swapFrom=-1;notify('画像と説明文を入れ替えたよ')}
+function currentCaptionSize(){return captionTarget<0?state.captionSize:state.photos[captionTarget].captionSize??state.captionSize}
+function setCaptionSize(v){if(captionTarget<0){state.captionSize=v;state.photos.forEach(p=>p.captionSize=null)}else state.photos[captionTarget].captionSize=v}
+function syncCaptionTarget(){if(captionTarget>=config().n)captionTarget=-1;const select=$('captionTarget');select.replaceChildren();const all=document.createElement('option');all.value='-1';all.textContent='すべての説明文';select.append(all);for(let i=0;i<config().n;i++){const option=document.createElement('option');option.value=String(i);const cap=state.photos[i].caption.trim().replace(/\s+/g,' ');option.textContent='説明文 '+(i+1)+(cap?'：'+Array.from(cap).slice(0,12).join(''):'');select.append(option)}select.value=String(captionTarget)}
+function captionSpot(c,p,i){const el=spot(c.caption,p.caption?'説明文を編集':'説明文を入力',!p.caption,()=>openText(i),'text');el.dataset.captionIndex=String(i);el.setAttribute('aria-label','説明文 '+(i+1)+(p.caption?' を編集':' を入力'));if(captionTarget===i&&!$('fontControls').hidden)el.classList.add('caption-selected');return el}
+function render(){syncCaptionTarget();draw($('preview'));let g=geometry(),ov=$('overlay');ov.replaceChildren();ov.append(spot(g.title,state.title?'タイトルを編集':'タイトルを入力',!state.title,()=>openText(-1),'text'));g.cells.forEach((c,i)=>{let p=state.photos[i];let el=spot(c.frame,p.src?'画像 '+(i+1)+' を編集':'画像を追加',!p.src,()=>{if(suppressClick)return;if(swapFrom>=0){let a=swapFrom;swapFrom=-1;if(a!==i)exchange(a,i);else {render();notify('交換をキャンセルしたよ')};return}if(p.src)openEdit(i);else openUpload(i)},'image');el.dataset.index=i;attachDrag(el,i);ov.append(el,captionSpot(c,p,i))});$('count').textContent=state.photos.slice(0,config().n).filter(p=>p.src).length+' / '+config().n+' 枚';$('margin').value=state.margin;$('marginVal').value=state.margin+' mm';$('gap').value=state.gap;$('gapVal').value=state.gap+' mm';$('titleSize').value=state.titleSize;$('titleVal').value=state.titleSize+' pt';$('captionSize').value=currentCaptionSize();$('captionVal').value=currentCaptionSize()+' pt';document.querySelectorAll('[data-template]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.template===state.template));document.querySelectorAll('[data-bg]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.bg===state.bg));syncHistory()}
+function showTab(tab){activeTab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('[data-panel]').forEach(p=>p.classList.toggle('shown',p.dataset.panel===tab));$('panel').hidden=!tab}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(activeTab===b.dataset.tab?'':b.dataset.tab));
+for(let t of templates){let b=document.createElement('button');b.className='template';b.dataset.template=t.id;let rects='';let w=(42-(t.c-1)*3)/t.c,h=Math.min(w/t.a,(56-(t.r-1)*3)/t.r);for(let i=0;i<t.n;i++)rects+='<rect x="'+(4+i%t.c*(w+3))+'" y="'+(7+Math.floor(i/t.c)*(h+3))+'" width="'+w+'" height="'+h+'" rx="1.5" fill="#94a3b8"/>';b.innerHTML='<svg viewBox="0 0 50 70">'+rects+'</svg><span>'+t.name+'</span>';b.onclick=()=>{change(()=>state.template=t.id);if(state.photos.slice(t.n).some(p=>p.src||p.caption))notify('非表示の画像・説明文は、枚数を戻すと再表示されるよ')};$('templates').append(b)}
+function range(id,fn){let before;$(id).addEventListener('pointerdown',()=>before=snapshot());$(id).addEventListener('focus',()=>before=snapshot());$(id).addEventListener('input',()=>{if(before===undefined)before=snapshot();fn(Number($(id).value));render()});$(id).addEventListener('change',()=>{if(before!==undefined)record(before);before=snapshot()})}
+for(let key of ['margin','gap','titleSize'])range(key,v=>state[key]=v);range('captionSize',setCaptionSize);$('captionTarget').onchange=()=>{captionTarget=Number($('captionTarget').value);render()};
+$('resetSpace').onclick=()=>change(()=>{state.margin=10;state.gap=5});document.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>change(()=>{let [t,c]=({small:[18,10],medium:[23,11.5],large:[28,13]})[b.dataset.size];if(captionTarget<0)state.titleSize=t;setCaptionSize(c)}));document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>change(()=>state.bg=b.dataset.bg));
+$('auto').onclick=()=>{change(()=>state.photos.slice(0,config().n).forEach(p=>{p.x=0;p.y=0}));notify('画像を中央に自動配置したよ')};$('undo').onclick=undo;$('redo').onclick=redo;
+function readImage(src){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('画像形式を読み込めません'));im.src=src})}
+function fileData(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error('画像を読めません'));reader.readAsDataURL(file)})}
+let imageSequence=0;
+async function loadFile(file){let im;try{im=await readImage(await fileData(file))}catch(first){let url=URL.createObjectURL(file);try{im=await readImage(url)}finally{URL.revokeObjectURL(url)}}const max=3508;if(Math.max(im.naturalWidth,im.naturalHeight)>max){let c=document.createElement('canvas'),s=max/Math.max(im.naturalWidth,im.naturalHeight);c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);try{im=await readImage(c.toDataURL('image/png'))}catch(e){/* Keep the loaded original if resizing fails. */}}const key='image-'+(++imageSequence);images.set(key,im);return key}
+let uploadIndex=-1;
+function openUpload(i){uploadIndex=i;const input=$('uploadFile');input.value='';input.multiple=i<0;$('uploadHeading').textContent=i<0?'画像を一括追加':state.photos[i].src?'画像を差し替え':'画像 '+(i+1)+' を追加';$('uploadStatus').textContent='';$('uploadDialog').showModal()}
+$('multi').onclick=()=>openUpload(-1);
+$('replace').onclick=()=>{finishEdit();$('imageDialog').close();openUpload(selected)};
+$('uploadFile').onchange=async()=>{const input=$('uploadFile'),files=Array.from(input.files||[]),i=uploadIndex;if(!files.length)return;$('uploadStatus').textContent='画像を読み込み中…';input.disabled=true;$('uploadCancel').disabled=true;let before=snapshot(),slots=i<0?state.photos.slice(0,config().n).map((p,j)=>p.src?-1:j).filter(j=>j>=0):[i],n=0;if(!slots.length){$('uploadStatus').textContent='空き枠がないよ。';input.disabled=false;$('uploadCancel').disabled=false;return}for(let j=0;j<Math.min(files.length,slots.length);j++){try{const key=await loadFile(files[j]);const index=slots[j];state.photos[index]={...blank(),src:key,caption:state.photos[index].caption,captionSize:state.photos[index].captionSize};n++}catch(err){console.error(err)}}input.disabled=false;$('uploadCancel').disabled=false;input.value='';if(n){record(before);render();$('uploadDialog').close();notify(n+' 枚追加したよ'+(files.length>slots.length?'（空き枠まで）':''))}else{$('uploadStatus').textContent='画像を読み込めなかったよ。PNG・JPG・WebPなど別の画像を選んでね。'}};
+function openText(i){textIndex=i;$('textFont').textContent=i<0?'タイトルの文字サイズを調整':'この説明文の文字サイズを調整';$('textHeading').textContent=i<0?'タイトルを入力':'説明文を入力';$('textInput').maxLength=i<0?40:100;$('textInput').value=i<0?state.title:state.photos[i].caption;updateCounter();$('textDialog').showModal();$('textInput').focus()}
+function updateCounter(){$('textCount').textContent=$('textInput').value.length+' / '+$('textInput').maxLength+' 文字'}$('textInput').oninput=updateCounter;function finishText(adjust=false){let v=$('textInput').value;if(textIndex>=0)captionTarget=textIndex;change(()=>{if(textIndex<0)state.title=v;else state.photos[textIndex].caption=v});$('textDialog').close();if(adjust){if($('fontControls').hidden)$('fontToggle').click();else render();$('fontToggle').scrollIntoView({block:'nearest'});(textIndex<0?$('titleSize'):$('captionSize')).focus({preventScroll:true})}}$('textDone').onclick=()=>finishText();$('textFont').onclick=()=>finishText(true);
+function openEdit(i){selected=i;editBefore=snapshot();editChanged=false;$('imageDialog').showModal();refreshEdit()}
+function refreshEdit(){let p=state.photos[selected],b=geometry().cells[selected]?.frame;if(!b)return;let c=$('editCanvas'),r=b.w/b.h,frame=$('editFrame');let w=Math.min(frame.clientWidth,220*r),h=w/r;c.width=Math.round(w*2);c.height=Math.round(h*2);c.style.width=w+'px';c.style.height=h+'px';let ctx=c.getContext('2d');drawImage(ctx,p,{x:0,y:0,w:c.width,h:c.height});for(let k of ['scale','x','y']){$(k).value=p[k];$(k+'Val').value=p[k]+(k==='scale'?'%':'')}document.querySelectorAll('[data-fit]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.fit===p.fit));draw($('preview'))}
+function edit(fn){fn(state.photos[selected]);editChanged=true;refreshEdit()}
+['scale','x','y'].forEach(k=>$(k).oninput=()=>edit(p=>p[k]=+$(k).value));document.querySelectorAll('[data-fit]').forEach(b=>b.onclick=()=>edit(p=>p.fit=b.dataset.fit));$('rotateL').onclick=()=>edit(p=>p.angle=(p.angle-90)%360);$('rotateR').onclick=()=>edit(p=>p.angle=(p.angle+90)%360);$('resetImage').onclick=()=>edit(p=>Object.assign(p,{scale:100,x:0,y:0,angle:0,fit:'cover'}));function finishEdit(){if(editChanged)record(editBefore);editChanged=false;render()}$('imageDialog').addEventListener('close',finishEdit);$('done').onclick=()=>$('imageDialog').close();$('remove').onclick=()=>{finishEdit();change(()=>{let cap=state.photos[selected].caption;state.photos[selected]={...blank(),caption:cap,captionSize:state.photos[selected].captionSize}});$('imageDialog').close()};$('swap').onclick=()=>{swapFrom=selected;$('imageDialog').close();notify('交換先の画像枠をタップしてね')};
+let pts=new Map(),baseline=null;const ec=$('editCanvas');function rebase(){let p=state.photos[selected],arr=[...pts.values()];baseline={x:p.x,y:p.y,scale:p.scale,first:arr[0],dist:arr.length>1?Math.hypot(arr[0].x-arr[1].x,arr[0].y-arr[1].y):0}}
+ec.onpointerdown=e=>{ec.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});rebase()};ec.onpointermove=e=>{if(!pts.has(e.pointerId)||!baseline)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});let arr=[...pts.values()];if(arr.length>1&&baseline.dist>0){edit(p=>p.scale=clamp(Math.round(baseline.scale*Math.hypot(arr[0].x-arr[1].x,arr[0].y-arr[1].y)/baseline.dist),50,250))}else if(arr.length===1){edit(p=>{let im=images.get(p.src),w=ec.clientWidth,h=ec.clientHeight,rot=Math.abs(p.angle%180)===90,rw=rot?im.naturalHeight:im.naturalWidth,rh=rot?im.naturalWidth:im.naturalHeight,s=(p.fit==='cover'?Math.max(w/rw,h/rh):Math.min(w/rw,h/rh))*p.scale/100;let rx=Math.abs(rw*s-w)/2,ry=Math.abs(rh*s-h)/2;p.x=rx>0?clamp(Math.round(baseline.x+(arr[0].x-baseline.first.x)/rx*100),-100,100):0;p.y=ry>0?clamp(Math.round(baseline.y+(arr[0].y-baseline.first.y)/ry*100),-100,100):0})}};function endEditPointer(e){pts.delete(e.pointerId);if(pts.size)rebase();else baseline=null}ec.onpointerup=endEditPointer;ec.onpointercancel=endEditPointer;ec.onwheel=e=>{e.preventDefault();edit(p=>p.scale=clamp(p.scale+(e.deltaY<0?5:-5),50,250))};
+function zoom(v){viewZoom=clamp(v,50,200);$('viewZoom').textContent=viewZoom+'%';let max=document.body.classList.contains('expanded')?900:innerWidth<=760?440:560;let avail=$('stage').clientWidth-(innerWidth<=760?24:48);if(innerWidth>760&&!document.body.classList.contains('expanded'))avail=Math.min(avail,Math.max(240,(innerHeight-225-($('fontControls').hidden?0:100))*210/297));$('paper').style.width=Math.round(Math.min(avail,max)*viewZoom/100)+'px';$('paper').style.maxWidth='none'}
+$('zoomIn').onclick=()=>zoom(viewZoom+25);$('zoomOut').onclick=()=>zoom(viewZoom-25);$('expand').onclick=()=>{document.body.classList.toggle('expanded');$('expand').textContent=document.body.classList.contains('expanded')?'×':'⛶';zoom(100)};addEventListener('resize',()=>zoom(viewZoom));$('help').onclick=()=>$('helpDialog').showModal();document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+function download(blob,ext){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='a4-collage-'+new Date().toISOString().slice(0,10)+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+function pdfFromJpeg(jpeg){const enc=new TextEncoder(),chunks=[],offsets=[0];let len=0;function add(str){let b=typeof str==='string'?enc.encode(str):str;chunks.push(b);len+=b.length}function obj(n,head,bin){offsets[n]=len;add(n+' 0 obj\n'+head+'\n');if(bin){add(bin);add('\nendstream\n')}add('endobj\n')}add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');obj(4,'<< /Type /XObject /Subtype /Image /Width 2480 /Height 3508 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream',jpeg);let content=enc.encode('q\n595.276 0 0 841.89 0 0 cm\n/Im0 Do\nQ\n');obj(5,'<< /Length '+content.length+' >>\nstream',content);let start=len;add('xref\n0 6\n0000000000 65535 f \n');for(let n=1;n<=5;n++)add(String(offsets[n]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');return new Blob(chunks,{type:'application/pdf'})}
+async function save(format){$('saveDialog').close();notify('保存用データを作成しています…');try{await document.fonts.ready;let c=document.createElement('canvas');c.width=2480;c.height=3508;draw(c,format!=='png');let b=await new Promise((resolve,reject)=>c.toBlob(v=>v?resolve(v):reject(Error('保存エラー')),format==='png'?'image/png':'image/jpeg',.95));if(format==='pdf')b=pdfFromJpeg(new Uint8Array(await b.arrayBuffer()));download(b,format);notify(format.toUpperCase()+' の保存データを作成したよ')}catch(e){console.error(e);notify('保存できなかったよ。もう一度試してね')}}
+for(let id of ['saveTop','saveBottom'])$(id).onclick=()=>$('saveDialog').showModal();document.querySelectorAll('[data-format]').forEach(b=>b.onclick=()=>save(b.dataset.format));document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea')||document.querySelector('dialog[open]'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}if(e.key==='Escape'&&swapFrom>=0){swapFrom=-1;render();notify('交換をキャンセルしたよ')}});
+$('fontToggle').onclick=()=>{const opening=$('fontControls').hidden;$('fontControls').hidden=!opening;$('fontToggle').setAttribute('aria-expanded',String(opening));$('fontToggleMark').textContent=opening?'−':'＋';render();zoom(viewZoom)};
+showTab('layout');render();zoom(100);document.fonts.ready.then(render);
